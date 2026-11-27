@@ -34,6 +34,21 @@ interface ReservaRow {
   } | null;
 }
 
+interface EncargoRow {
+  id: string;
+  perfil_id: string;
+  cantidad: number;
+  estado: string;
+  notas: string | null;
+  fecha_entrega: string | null;
+  productos: {
+    nombre: string;
+  } | null;
+  perfiles: {
+    nombre_completo: string;
+  } | null;
+}
+
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -290,8 +305,103 @@ function construirCorreo(
   return { subject, text, html };
 }
 
+function formatearFechaSoloDia(fechaYmd: string): string {
+  // Usar mediodia UTC evita desplazamientos de dia en America/Santiago
+  const iso = fechaYmd.includes('T') ? fechaYmd : `${fechaYmd}T12:00:00Z`;
+  return formatearFechaLarga(iso);
+}
+
+function construirCorreoEncargo(
+  encargo: EncargoRow,
+  appUrl: string,
+): { subject: string; text: string; html: string } {
+  const nombreCliente = encargo.perfiles?.nombre_completo?.trim() || 'cliente';
+  const producto = encargo.productos?.nombre ?? 'Producto encargado';
+  const fechaLarga = formatearFechaSoloDia(encargo.fecha_entrega!);
+  const enlaceInicio = `${appUrl.replace(/\/$/, '')}/#/`;
+
+  const subject = `Tu encargo estara disponible el ${fechaLarga} - Lanka Pet Care`;
+  const intro = `Te informamos que el producto que encargaste en Lanka Pet Care estara disponible en la fecha definida a continuacion:`;
+
+  const filasDetalle = [
+    ['Producto', producto],
+    ['Cantidad', String(encargo.cantidad)],
+    ['Fecha disponible', fechaLarga],
+    ...(encargo.notas ? [['Notas', encargo.notas]] : []),
+  ];
+
+  const text = [
+    `Hola ${nombreCliente},`,
+    '',
+    intro,
+    '',
+    ...filasDetalle.map(([k, v]) => `- ${k}: ${v}`),
+    '',
+    `Puedes revisar el estado de tu encargo en nuestra aplicacion: ${enlaceInicio}`,
+    '',
+    'Lanka Pet Care',
+  ].join('\n');
+
+  const filasHtml = filasDetalle
+    .map(
+      ([k, v]) => `
+        <tr>
+          <td style="padding:8px 12px;color:#566D73;font-size:14px;border-bottom:1px solid #DCE7EA;width:140px;">${escaparHtml(k)}</td>
+          <td style="padding:8px 12px;color:#12262A;font-size:14px;font-weight:600;border-bottom:1px solid #DCE7EA;">${escaparHtml(v)}</td>
+        </tr>`,
+    )
+    .join('');
+
+  const html = `<!doctype html>
+<html lang="es">
+  <body style="margin:0;padding:0;background:#F4F8F9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:24px 12px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#FFFFFF;border-radius:12px;overflow:hidden;border:1px solid #DCE7EA;">
+            <tr>
+              <td style="background:#177E89;padding:22px 24px;color:#FFFFFF;">
+                <div style="font-size:13px;opacity:0.9;letter-spacing:0.4px;">LANKA PET CARE</div>
+                <h1 style="margin:6px 0 0;font-size:20px;font-weight:700;">Tu producto encargado ya tiene fecha</h1>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:24px;">
+                <p style="margin:0 0 12px;color:#12262A;font-size:15px;">Hola <strong>${escaparHtml(nombreCliente)}</strong>,</p>
+                <p style="margin:0 0 18px;color:#334E54;font-size:14px;line-height:1.5;">${escaparHtml(intro)}</p>
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;background:#F9FCFC;border:1px solid #DCE7EA;border-radius:8px;">
+                  ${filasHtml}
+                </table>
+                <div style="margin:20px 0;padding:14px 16px;background:#ECFDF5;border-left:4px solid #1E8E6A;border-radius:6px;color:#065F46;font-size:14px;line-height:1.5;">
+                  Tu producto estara disponible a partir del <strong>${escaparHtml(fechaLarga)}</strong>.
+                </div>
+                <div style="margin-top:22px;text-align:center;">
+                  <a href="${escaparHtml(enlaceInicio)}" style="display:inline-block;background:#177E89;color:#FFFFFF;text-decoration:none;padding:11px 22px;border-radius:8px;font-size:14px;font-weight:600;">
+                    Ver mis encargos
+                  </a>
+                </div>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:14px 24px;background:#F4F8F9;color:#566D73;font-size:12px;text-align:center;">
+                Correo enviado automaticamente por Lanka Pet Care.
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+
+  return { subject, text, html };
+}
+
 const SELECT_RESERVA =
   'id, inicio, fin, estado, motivo, cancelada_motivo, recordatorio_enviado_at, clientes(nombres, apellidos, email), profesionales(nombre, especialidad, area), mascotas(nombre, especie)';
+
+const SELECT_ENCARGO =
+  'id, perfil_id, cantidad, estado, notas, fecha_entrega, productos(nombre), perfiles(nombre_completo)';
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') {
@@ -303,7 +413,7 @@ Deno.serve(async (req) => {
     return json({ error: 'No autorizado' }, 401);
   }
 
-  let body: { tipo?: string; reserva_id?: string; email?: string };
+  let body: { tipo?: string; reserva_id?: string; encargo_id?: string; email?: string };
   try {
     body = await req.json();
   } catch {
@@ -313,7 +423,14 @@ Deno.serve(async (req) => {
   const tipo = body.tipo;
   if (
     !tipo ||
-    !['confirmacion', 'recordatorio', 'cancelacion', 'recordatorio_diario', 'prueba'].includes(tipo)
+    ![
+      'confirmacion',
+      'recordatorio',
+      'cancelacion',
+      'recordatorio_diario',
+      'encargo_fecha',
+      'prueba',
+    ].includes(tipo)
   ) {
     return json({ error: 'Tipo invalido' }, 400);
   }
@@ -392,6 +509,48 @@ Deno.serve(async (req) => {
       }
 
       return json({ ok: true, tipo, reserva_id: reserva.id, enviado_a: destino });
+    }
+
+    if (tipo === 'encargo_fecha') {
+      if (!body.encargo_id) return json({ error: 'encargo_id requerido' }, 400);
+
+      const { data, error } = await admin
+        .from('encargos_productos')
+        .select(SELECT_ENCARGO)
+        .eq('id', body.encargo_id)
+        .single();
+
+      if (error || !data) {
+        return json({ error: 'Encargo no encontrado', detalle: error?.message }, 404);
+      }
+
+      const encargo = data as unknown as EncargoRow;
+      if (encargo.estado !== 'pendiente' || !encargo.fecha_entrega) {
+        return json({ ok: true, omitido: 'sin_fecha_o_no_pendiente' });
+      }
+
+      const { data: userData, error: userErr } = await admin.auth.admin.getUserById(
+        encargo.perfil_id,
+      );
+      if (userErr) {
+        return json({ error: 'Error leyendo correo del cliente', detalle: userErr.message }, 500);
+      }
+
+      const destino = userData.user?.email?.trim();
+      if (!destino) {
+        return json({ ok: true, omitido: 'cliente_sin_email' });
+      }
+
+      const correo = construirCorreoEncargo(encargo, appUrl);
+      await smtp.transporter.sendMail({
+        from,
+        to: destino,
+        subject: correo.subject,
+        text: correo.text,
+        html: correo.html,
+      });
+
+      return json({ ok: true, tipo, encargo_id: encargo.id, enviado_a: destino });
     }
 
     // tipo === 'recordatorio_diario'
