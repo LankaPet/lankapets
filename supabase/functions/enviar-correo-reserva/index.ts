@@ -16,6 +16,7 @@ interface ReservaRow {
   fin: string;
   estado: string;
   motivo: string | null;
+  cancelada_motivo: string | null;
   recordatorio_enviado_at: string | null;
   clientes: {
     nombres: string;
@@ -154,7 +155,7 @@ function crearTransporter() {
 }
 
 function construirCorreo(
-  tipo: 'confirmacion' | 'recordatorio',
+  tipo: 'confirmacion' | 'recordatorio' | 'cancelacion',
   reserva: ReservaRow,
   appUrl: string,
 ): { subject: string; text: string; html: string } {
@@ -171,20 +172,33 @@ function construirCorreo(
   const enlaceAgenda = `${appUrl.replace(/\/$/, '')}/#/agenda`;
 
   const esRecordatorio = tipo === 'recordatorio';
-  const titulo = esRecordatorio
-    ? 'Recordatorio de tu hora para hoy'
-    : 'Confirmacion de reserva de hora';
-  const subject = esRecordatorio
-    ? `Recordatorio: Hoy tienes tu hora a las ${horaInicio} - Lanka Pet Care`
-    : `Reserva confirmada: ${fechaLarga} a las ${horaInicio} - Lanka Pet Care`;
+  const esCancelacion = tipo === 'cancelacion';
 
-  const intro = esRecordatorio
-    ? `Te recordamos que hoy tienes agendada una atencion en Lanka Pet Care.`
-    : `Tu reserva de hora en Lanka Pet Care ha quedado confirmada con los siguientes detalles:`;
+  const colorHeader = esCancelacion ? '#C93B4B' : '#177E89';
+  const titulo = esCancelacion
+    ? 'Tu hora ha sido cancelada'
+    : esRecordatorio
+      ? 'Recordatorio de tu hora para hoy'
+      : 'Confirmacion de reserva de hora';
+  const subject = esCancelacion
+    ? `Hora cancelada: ${fechaLarga} a las ${horaInicio} - Lanka Pet Care`
+    : esRecordatorio
+      ? `Recordatorio: Hoy tienes tu hora a las ${horaInicio} - Lanka Pet Care`
+      : `Reserva confirmada: ${fechaLarga} a las ${horaInicio} - Lanka Pet Care`;
 
-  const avisoCancelacion = esRecordatorio
-    ? 'Si no puedes asistir, por favor cancela tu hora con anticipacion para liberar el espacio para otro paciente.'
-    : 'Si necesitas cancelar o revisar tu reserva, puedes hacerlo desde la seccion Agenda de nuestra aplicacion.';
+  const intro = esCancelacion
+    ? 'Te informamos que la siguiente reserva de hora en Lanka Pet Care ha sido cancelada:'
+    : esRecordatorio
+      ? 'Te recordamos que hoy tienes agendada una atencion en Lanka Pet Care.'
+      : 'Tu reserva de hora en Lanka Pet Care ha quedado confirmada con los siguientes detalles:';
+
+  const avisoPie = esCancelacion
+    ? 'Si deseas reagendar, puedes elegir un nuevo horario disponible desde la seccion Agenda de nuestra aplicacion.'
+    : esRecordatorio
+      ? 'Si no puedes asistir, por favor cancela tu hora con anticipacion para liberar el espacio para otro paciente.'
+      : 'Si necesitas cancelar o revisar tu reserva, puedes hacerlo desde la seccion Agenda de nuestra aplicacion.';
+
+  const textoBoton = esCancelacion ? 'Agendar una nueva hora' : 'Ver o cancelar mi hora';
 
   const filasDetalle = [
     ['Fecha', fechaLarga],
@@ -193,6 +207,9 @@ function construirCorreo(
     ['Profesional', profesional.nombre],
     ...(mascotaTxt ? [['Mascota', mascotaTxt]] : []),
     ...(reserva.motivo ? [['Motivo', reserva.motivo]] : []),
+    ...(esCancelacion && reserva.cancelada_motivo
+      ? [['Motivo cancelacion', reserva.cancelada_motivo]]
+      : []),
   ];
 
   const text = [
@@ -202,8 +219,8 @@ function construirCorreo(
     '',
     ...filasDetalle.map(([k, v]) => `- ${k}: ${v}`),
     '',
-    avisoCancelacion,
-    `Gestionar mi hora: ${enlaceAgenda}`,
+    avisoPie,
+    `${textoBoton}: ${enlaceAgenda}`,
     '',
     'Lanka Pet Care',
   ].join('\n');
@@ -212,7 +229,7 @@ function construirCorreo(
     .map(
       ([k, v]) => `
         <tr>
-          <td style="padding:8px 12px;color:#566D73;font-size:14px;border-bottom:1px solid #DCE7EA;width:130px;">${escaparHtml(k)}</td>
+          <td style="padding:8px 12px;color:#566D73;font-size:14px;border-bottom:1px solid #DCE7EA;width:140px;">${escaparHtml(k)}</td>
           <td style="padding:8px 12px;color:#12262A;font-size:14px;font-weight:600;border-bottom:1px solid #DCE7EA;">${escaparHtml(v)}</td>
         </tr>`,
     )
@@ -222,9 +239,13 @@ function construirCorreo(
     ? `<div style="margin:20px 0;padding:14px 16px;background:#FFF7ED;border-left:4px solid #D9822B;border-radius:6px;color:#7C2D12;font-size:14px;line-height:1.5;">
          <strong>¿No puedes asistir?</strong> Por favor cancela tu hora desde la aplicacion para liberar el espacio a otro paciente.
        </div>`
-    : `<p style="margin:18px 0 0;color:#566D73;font-size:13px;line-height:1.5;">
-         ${escaparHtml(avisoCancelacion)}
-       </p>`;
+    : esCancelacion
+      ? `<div style="margin:20px 0;padding:14px 16px;background:#FEF2F2;border-left:4px solid #C93B4B;border-radius:6px;color:#7F1D1D;font-size:14px;line-height:1.5;">
+           ${escaparHtml(avisoPie)}
+         </div>`
+      : `<p style="margin:18px 0 0;color:#566D73;font-size:13px;line-height:1.5;">
+           ${escaparHtml(avisoPie)}
+         </p>`;
 
   const html = `<!doctype html>
 <html lang="es">
@@ -234,7 +255,7 @@ function construirCorreo(
         <td align="center">
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#FFFFFF;border-radius:12px;overflow:hidden;border:1px solid #DCE7EA;">
             <tr>
-              <td style="background:#177E89;padding:22px 24px;color:#FFFFFF;">
+              <td style="background:${colorHeader};padding:22px 24px;color:#FFFFFF;">
                 <div style="font-size:13px;opacity:0.9;letter-spacing:0.4px;">LANKA PET CARE</div>
                 <h1 style="margin:6px 0 0;font-size:20px;font-weight:700;">${escaparHtml(titulo)}</h1>
               </td>
@@ -249,7 +270,7 @@ function construirCorreo(
                 ${bloqueAlerta}
                 <div style="margin-top:22px;text-align:center;">
                   <a href="${escaparHtml(enlaceAgenda)}" style="display:inline-block;background:#177E89;color:#FFFFFF;text-decoration:none;padding:11px 22px;border-radius:8px;font-size:14px;font-weight:600;">
-                    Ver o cancelar mi hora
+                    ${escaparHtml(textoBoton)}
                   </a>
                 </div>
               </td>
@@ -270,7 +291,7 @@ function construirCorreo(
 }
 
 const SELECT_RESERVA =
-  'id, inicio, fin, estado, motivo, recordatorio_enviado_at, clientes(nombres, apellidos, email), profesionales(nombre, especialidad, area), mascotas(nombre, especie)';
+  'id, inicio, fin, estado, motivo, cancelada_motivo, recordatorio_enviado_at, clientes(nombres, apellidos, email), profesionales(nombre, especialidad, area), mascotas(nombre, especie)';
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') {
@@ -290,7 +311,10 @@ Deno.serve(async (req) => {
   }
 
   const tipo = body.tipo;
-  if (!tipo || !['confirmacion', 'recordatorio', 'recordatorio_diario', 'prueba'].includes(tipo)) {
+  if (
+    !tipo ||
+    !['confirmacion', 'recordatorio', 'cancelacion', 'recordatorio_diario', 'prueba'].includes(tipo)
+  ) {
     return json({ error: 'Tipo invalido' }, 400);
   }
 
@@ -325,7 +349,7 @@ Deno.serve(async (req) => {
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
-    if (tipo === 'confirmacion' || tipo === 'recordatorio') {
+    if (tipo === 'confirmacion' || tipo === 'recordatorio' || tipo === 'cancelacion') {
       if (!body.reserva_id) return json({ error: 'reserva_id requerido' }, 400);
 
       const { data, error } = await admin
@@ -339,8 +363,9 @@ Deno.serve(async (req) => {
       }
 
       const reserva = data as unknown as ReservaRow;
-      if (reserva.estado !== 'confirmada') {
-        return json({ ok: true, omitido: 'estado_no_confirmada' });
+      const estadoEsperado = tipo === 'cancelacion' ? 'cancelada' : 'confirmada';
+      if (reserva.estado !== estadoEsperado) {
+        return json({ ok: true, omitido: `estado_no_${estadoEsperado}` });
       }
       const destino = reserva.clientes?.email?.trim();
       if (!destino) {
