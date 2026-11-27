@@ -1001,6 +1001,20 @@ export function AgendaPage() {
             </>
           )}
 
+          {esCliente && (
+            <div
+              role="note"
+              className="rounded-lg border border-brand-200 border-l-4 border-l-brand-600 bg-brand-50 p-3 text-sm text-brand-900"
+            >
+              <p className="font-semibold">Confirmacion y recordatorio por correo electronico</p>
+              <p className="mt-0.5 text-brand-800">
+                Al confirmar tu reserva te enviaremos un correo electronico con los detalles de tu
+                hora (y un recordatorio el mismo dia a las 9:00 AM). Si no lo ves en tu bandeja de
+                entrada, revisa la carpeta de <strong>Spam o Correo no deseado</strong>.
+              </p>
+            </div>
+          )}
+
           {esCliente ? (
             <div className="rounded-lg border border-slate-200 p-3">
               <p className="mb-2 text-sm font-medium text-slate-600">Tus datos</p>

@@ -1,6 +1,6 @@
 # Configuracion de Supabase CLI para LankaPets v2.0
 # Uso: supabase link --project-ref <ref-dev> y supabase db push
-project_id = "vparxfmoqfaahsdqmjcf"
+project_id = "tcesemgvlujjzyrnaaqj"
 
 [api]
 enabled = true
@@ -29,4 +29,7 @@ enable_signup = false
 verify_jwt = true
 
 [functions.reserva-publica]
+verify_jwt = false
+
+[functions.enviar-correo-reserva]
 verify_jwt = false
