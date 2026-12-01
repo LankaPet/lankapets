@@ -91,7 +91,7 @@ export function DashboardPage() {
             <Kpi titulo="Productos activos" valor={String(inventario?.productos ?? 0)} tono="brand" />
             <Kpi titulo="Unidades en stock" valor={String(inventario?.stock_total ?? 0)} />
             <Kpi
-              titulo={`Stock bajo (${STOCK_ALERTA} o menos)`}
+              titulo={`Stock bajo (1 a ${STOCK_ALERTA})`}
               valor={String(inventario?.stock_bajo ?? 0)}
               tono="amber"
             />

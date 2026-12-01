@@ -377,6 +377,10 @@ export function InventarioPage() {
           <p className="text-sm text-slate-500">Sin productos.</p>
         ) : (
           <>
+            <p className="mb-3 text-xs text-muted">
+              Mostrando <strong className="text-ink">{productos.length.toLocaleString('es-CL')}</strong>{' '}
+              {productos.length === 1 ? 'producto' : 'productos'}
+            </p>
             {/* Orden en movil: la cabecera de la tabla se oculta en pantallas chicas. */}
             <div className="mb-3 flex flex-wrap items-center gap-2 md:hidden">
               <span className="text-xs font-semibold uppercase tracking-wide text-muted">

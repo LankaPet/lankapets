@@ -33,20 +33,37 @@ import type {
 // Inventario
 // ---------------------------------------------------------------------------
 export async function listarInventario(busqueda = ''): Promise<ProductoInventario[]> {
-  let query = supabase
-    .from('v_inventario')
-    .select('*')
-    .order('nombre', { ascending: true })
-    .limit(2000);
-
+  // PostgREST limita cada consulta a max_rows (1000 por defecto en Supabase).
+  // Paginamos en bloques de 1000 con orden determinista para cargar todo el inventario.
+  const TAMANO_PAGINA = 1000;
+  const MAX_PAGINAS = 50;
   const termino = busqueda.trim();
-  if (termino) {
-    query = query.or(`nombre.ilike.%${termino}%,codigo_barras.eq.${termino}`);
+  const acumulados: ProductoInventario[] = [];
+
+  for (let pagina = 0; pagina < MAX_PAGINAS; pagina++) {
+    const desde = pagina * TAMANO_PAGINA;
+    const hasta = desde + TAMANO_PAGINA - 1;
+
+    let query = supabase
+      .from('v_inventario')
+      .select('*')
+      .order('nombre', { ascending: true })
+      .order('id', { ascending: true })
+      .range(desde, hasta);
+
+    if (termino) {
+      query = query.or(`nombre.ilike.%${termino}%,codigo_barras.eq.${termino}`);
+    }
+
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
+
+    const lote = (data ?? []) as ProductoInventario[];
+    acumulados.push(...lote);
+    if (lote.length < TAMANO_PAGINA) break;
   }
 
-  const { data, error } = await query;
-  if (error) throw new Error(error.message);
-  return (data ?? []) as ProductoInventario[];
+  return acumulados;
 }
 
 export interface ProductoInput {
