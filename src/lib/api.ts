@@ -399,7 +399,19 @@ export async function invitarUsuario(
   const { data, error } = await supabase.functions.invoke('admin-usuarios', {
     body: { accion: 'invitar_usuario', ...input },
   });
-  if (error) throw new Error(error.message);
+  if (error) {
+    let detalle = error.message;
+    try {
+      const resp = (error as { context?: Response }).context;
+      if (resp) {
+        const cuerpo = (await resp.json()) as { error?: string };
+        if (cuerpo?.error) detalle = cuerpo.error;
+      }
+    } catch {
+      // mantener mensaje por defecto si la respuesta no es JSON
+    }
+    throw new Error(detalle);
+  }
   if (data?.error) throw new Error(data.error);
   return data as InvitarUsuarioResultado;
 }
